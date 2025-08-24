@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Polaris Recorder</title>
+<style>
+  body { background:#0f1424; color:#e8f0ff; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin:0; padding:16px; }
+  .panel { max-width:720px; margin:0 auto; padding:16px; border:1px solid #333; border-radius:12px; background:#0b1020; }
+  button { padding:10px 14px; border-radius:8px; border:1px solid #2a70ff; background:#101522; color:#bcd6ff; cursor:pointer }
+  audio { width:100%; margin-top:10px }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0 }
+  small { opacity:.8 }
+</style>
+<div class="panel">
+  <h2 style="margin-top:0">Record Your Take</h2>
+  <div id="support"></div>
+  <div class="row">
+    <button id="rec">● Record</button>
+    <button id="stop" disabled>■ Stop</button>
+    <a id="dl" download="polaris-take.webm" style="display:none">Download</a>
+  </div>
+  <audio id="play" controls></audio>
+  <p><small>Tip: allow microphone access when prompted. Works best in Chrome/Edge/Firefox; recent Safari also OK.</small></p>
+</div>
+
+<script>
+(async function(){
+  const $ = id => document.getElementById(id);
+  const support = (('mediaDevices' in navigator) && window.MediaRecorder) ? 'Mic+Recorder supported' : 'Your browser may not support in‑page recording';
+  $('support').textContent = support;
+
+  if (!('mediaDevices' in navigator) || !window.MediaRecorder) return;
+
+  const mimePrefs = ['audio/webm;codecs=opus','audio/mp4;codecs=mp4a.40.2','audio/webm'];
+  const mimeType = mimePrefs.find(t => { try { return MediaRecorder.isTypeSupported(t) } catch(e){ return false } }) || '';
+
+  let stream, rec, chunks=[];
+  $('rec').onclick = async () => {
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true }});
+      chunks = [];
+      rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+      rec.onstop = () => {
+        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        $('play').src = url;
+        const dl = $('dl');
+        dl.href = url; dl.style.display = 'inline-block'; dl.textContent = 'Download take';
+      };
+      rec.start();
+      $('rec').disabled = true; $('stop').disabled = false;
+    }catch(e){ alert('Mic error: ' + e.message); }
+  };
+  $('stop').onclick = () => {
+    try { rec && rec.state !== 'inactive' && rec.stop(); stream && stream.getTracks().forEach(t => t.stop()); } catch {}
+    $('rec').disabled = false; $('stop').disabled = true;
+  };
+})();
+</script>
